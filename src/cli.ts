@@ -41,6 +41,7 @@ uninstall options:
 report options:
   -n <count>                  Number of tasks (default 20)
   --today                     Only tasks from today
+  --since <duration>          Tasks in the last 90m, 12h or 3d, for example
   --json                      Machine-readable output
 `;
 }

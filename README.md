@@ -102,13 +102,13 @@ Invalid or unknown keys are ignored and the default is kept. `init` prints a not
 npx spend-leash init [--scope user|project|local] [--budget 2|10%] [-y]
 npx spend-leash uninstall [-y]
 npx spend-leash status
-npx spend-leash report [-n 20] [--today] [--json]
+npx spend-leash report [-n 20] [--today] [--since <duration>] [--json]
 ```
 
 - `init` shows what it will change, asks, backs up the settings file, and writes atomically. `--scope` picks which settings file gets the hooks (default `user`, `~/.claude/settings.json`). `--budget` sets the default task limit: `2` or `$2` for dollars (quote the `$` in your shell), `10%` for plan percent. `-y` skips the question. Running it again leaves your Claude Code settings unchanged and refreshes the hook files.
 - `uninstall` removes exactly what `init` recorded and puts your original `statusLine` back. If you changed your status line since, yours is left alone and you get a note.
 - `status` shows each recent session's task: spend against limit, last known 5-hour percent, outcome, and whether plan data is available. Running `npx spend-leash` with no command does the same.
-- `report` lists recent tasks from the ledger with time, outcome, dollars and prompt. `-n` sets how many (default 20), `--today` limits to today, `--json` prints machine-readable output.
+- `report` lists recent tasks from the ledger with time, outcome, dollars and prompt. Use `--since` with a positive whole number of minutes, hours or days (e.g. `90m`, `12h`, `3d`). A day is 24 hours. Combine it with `--today` to keep only tasks in that window from the current local day. `-n` limits the filtered rows (default 20). Totals include only the displayed rows, including with `--json` for machine-readable output.
 
 ## What it cannot do
 

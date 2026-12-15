@@ -62,11 +62,23 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const localWhen = (d: Date) => `${localDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+/** Rolling durations use elapsed time, so a day is always 24 hours. */
+export function parseDuration(value: string): number {
+  const match = /^(\d+)([mhd])$/.exec(value);
+  if (match) {
+    const minutes = match[2] === "d" ? 1440 : match[2] === "h" ? 60 : 1;
+    const ms = Number(match[1]) * minutes * 60_000;
+    if (Number.isSafeInteger(ms) && ms > 0) return ms;
+  }
+  throw new UsageError("--since must be a positive duration like 90m, 12h or 3d");
+}
+
 export async function cmdReport(argv: string[], env: CommandEnv): Promise<number> {
   const f = parseFlags(argv, {
     n: { type: "string", short: "n" },
     json: { type: "boolean" },
     today: { type: "boolean" },
+    since: { type: "string" },
   });
   let limit = 20;
   if (f.n !== undefined) {
@@ -75,7 +87,14 @@ export async function cmdReport(argv: string[], env: CommandEnv): Promise<number
     limit = Number(f.n);
   }
   const now = env.ctx.now();
+  const since = f.since === undefined ? undefined : now.getTime() - parseDuration(f.since);
   let rows = readLedger(ledgerPath(env.ctx));
+  if (since !== undefined) {
+    rows = rows.filter((r) => {
+      const ts = Date.parse(r.ts);
+      return ts >= since && ts <= now.getTime();
+    });
+  }
   rows.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)); // stable: ties keep file order
   if (f.today) rows = rows.filter((r) => localDate(new Date(r.ts)) === localDate(now));
   rows = rows.slice(0, limit);
