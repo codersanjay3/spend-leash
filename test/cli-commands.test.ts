@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkHookFiles, copyHookFiles } from "../src/cmd-init.js";
+import { cmdReport, parseDuration } from "../src/cmd-report.js";
 import { cmdUninstall } from "../src/cmd-uninstall.js";
 import { makeCtx } from "../src/paths.js";
 
@@ -348,7 +349,59 @@ const ledger = (...lines: string[]) => {
   writeFileSync(join(leash, "tasks.jsonl"), `${lines.join("\n")}\n`);
 };
 
+describe("parseDuration", () => {
+  it("converts whole minutes, hours and days to milliseconds", () => {
+    expect(parseDuration("90m")).toBe(5_400_000);
+    expect(parseDuration("12h")).toBe(43_200_000);
+    expect(parseDuration("3d")).toBe(259_200_000);
+  });
+
+  it.each(["0m", "-1d", "12", "1w", "1.5h", "1h30m", "999999999999999d"])("rejects %s", (value) => {
+    expect(() => parseDuration(value)).toThrow(/--since/);
+  });
+});
+
 describe("report", () => {
+  it("--since includes both endpoints and totals only the displayed rows", async () => {
+    const now = new Date(2026, 10, 15, 12);
+    const env = { ctx: { home, leashHome: leash, now: () => now }, cwd: proj };
+    const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+    const day = 86_400_000;
+    ledger(
+      L({ taskId: "future", ts: ago(-1), usd: 8 }),
+      L({ taskId: "now", ts: ago(0), usd: 1 }),
+      L({ taskId: "edge", ts: ago(2 * day), usd: 2 }),
+      L({ taskId: "old", ts: ago(2 * day + 1), usd: 4 }),
+    );
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await cmdReport(["--since", "2d", "--json"], env);
+      const report = JSON.parse(log.mock.calls[0]?.[0]);
+      expect(report.tasks.map((t: { taskId: string }) => t.taskId)).toEqual(["now", "edge"]);
+      expect(report.totals).toEqual({ usd: 3, tasks: 2 });
+      log.mockClear();
+      await cmdReport(["--since", "2d", "-n", "1"], env);
+      expect(log).toHaveBeenLastCalledWith("1 task · $1.00");
+      log.mockClear();
+      await cmdReport(["--since", "2d", "--today", "--json"], env);
+      expect(JSON.parse(log.mock.calls[0]?.[0]).totals).toEqual({ usd: 1, tasks: 1 });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("advertises --since and accepts it in the built CLI", () => {
+    expect(run(["--help"]).stdout).toContain("--since <duration>");
+    const result = run(["report", "--since", "90m", "-n", "1", "--json"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ tasks: [], totals: { usd: 0, tasks: 0 } });
+  });
+
+  it("returns usage errors for missing or invalid --since values", () => {
+    expect(run(["report", "--since"]).status).toBe(2);
+    expect(run(["report", "--since", "0h"]).status).toBe(2);
+  });
+
   it("--json on an empty ledger", () => {
     const r = run(["report", "--json"]);
     expect(r.status).toBe(0);
